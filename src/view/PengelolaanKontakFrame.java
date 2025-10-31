@@ -57,6 +57,176 @@ public class PengelolaanKontakFrame extends javax.swing.JFrame {
         JOptionPane.showMessageDialog(this, message, "Error",
     JOptionPane.ERROR_MESSAGE);
     }
+    
+    private void addContact() {
+        String nama = txtNama.getText().trim();
+        String nomorTelepon = txtNomorTelepon.getText().trim();
+        String kategori = (String) cmbKategori.getSelectedItem();
+
+        // Validasi nomor telepon
+        if (!validatePhoneNumber(nomorTelepon)) {
+            return;
+        }
+
+        try {
+            // Cek duplikasi nomor telepon
+            if (controller.isDuplicatePhoneNumber(nomorTelepon, null)) {
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Kontak dengan nomor telepon ini sudah ada.",
+                    "Kesalahan",
+                    JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
+
+            // Tambahkan kontak
+            controller.addContact(nama, nomorTelepon, kategori);
+            loadContacts();
+
+            JOptionPane.showMessageDialog(this, "Kontak berhasil ditambahkan!");
+            clearInputFields();
+
+        } catch (SQLException ex) {
+            showError("Gagal menambahkan kontak: " + ex.getMessage());
+        }
+    }
+
+    private boolean validatePhoneNumber(String phoneNumber) {
+
+        if (phoneNumber == null || phoneNumber.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Nomor telepon tidak boleh kosong.");
+            return false;
+        }
+
+        // Hanya angka
+        if (!phoneNumber.matches("\\d+")) {
+            JOptionPane.showMessageDialog(this, "Nomor telepon hanya boleh berisi angka.");
+            return false;
+        }
+
+        // Panjang 8–15 digit
+        if (phoneNumber.length() < 8 || phoneNumber.length() > 15) {
+            JOptionPane.showMessageDialog(
+                this,
+                "Nomor telepon harus memiliki panjang antara 8 hingga 15 karakter."
+            );
+            return false;
+        }
+
+        return true;
+    }
+
+    private void clearInputFields() {
+        txtNama.setText("");
+        txtNomorTelepon.setText("");
+        cmbKategori.setSelectedIndex(0);
+    }
+    
+    private void editContact() {
+        int selectedRow = tblKontak.getSelectedRow();
+
+        if (selectedRow == -1) {
+            JOptionPane.showMessageDialog(
+                this,
+                "Pilih kontak yang ingin diperbarui.",
+                "Kesalahan",
+                JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+
+        int id = (int) model.getValueAt(selectedRow, 0);
+        String nama = txtNama.getText().trim();
+        String nomorTelepon = txtNomorTelepon.getText().trim();
+        String kategori = (String) cmbKategori.getSelectedItem();
+
+        // Validasi nomor telepon
+        if (!validatePhoneNumber(nomorTelepon)) {
+            return;
+        }
+
+        try {
+            // Cek duplikasi kecuali ID yang sedang diedit
+            if (controller.isDuplicatePhoneNumber(nomorTelepon, id)) {
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Kontak dengan nomor telepon ini sudah ada.",
+                    "Kesalahan",
+                    JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
+
+            // Update kontak
+            controller.updateContact(id, nama, nomorTelepon, kategori);
+            loadContacts();
+
+            JOptionPane.showMessageDialog(this, "Kontak berhasil diperbarui!");
+            clearInputFields();
+
+        } catch (SQLException ex) {
+            showError("Gagal memperbarui kontak: " + ex.getMessage());
+        }
+    }
+
+    private void populateInputFields(int selectedRow) {
+        // Ambil data dari JTable
+        String nama = model.getValueAt(selectedRow, 1).toString();
+        String nomorTelepon = model.getValueAt(selectedRow, 2).toString();
+        String kategori = model.getValueAt(selectedRow, 3).toString();
+
+        // Set data ke komponen input
+        txtNama.setText(nama);
+        txtNomorTelepon.setText(nomorTelepon);
+        cmbKategori.setSelectedItem(kategori);
+    }
+    
+    private void deleteContact() {
+        int selectedRow = tblKontak.getSelectedRow();
+
+        if (selectedRow != -1) {
+            int id = (int) model.getValueAt(selectedRow, 0);
+
+            try {
+                controller.deleteContact(id);
+                loadContacts();
+                JOptionPane.showMessageDialog(this, "Kontak berhasil dihapus!");
+                clearInputFields();
+            } catch (SQLException e) {
+                showError(e.getMessage());
+            }
+        }
+    }
+    
+    private void searchContact() {
+        String keyword = txtPencarian.getText().trim();
+
+        if (!keyword.isEmpty()) {
+            try {
+                List<Kontak> contacts = controller.searchContacts(keyword);
+                model.setRowCount(0); // Bersihkan tabel
+
+                for (Kontak contact : contacts) {
+                    model.addRow(new Object[] {
+                        contact.getId(),
+                        contact.getNama(),
+                        contact.getNomorTelepon(),
+                        contact.getKategori()
+                    });
+                }
+
+                if (contacts.isEmpty()) {
+                    JOptionPane.showMessageDialog(this, "Tidak ada kontak ditemukan.");
+                }
+
+            } catch (SQLException ex) {
+                showError(ex.getMessage());
+            }
+        } else {
+            loadContacts();
+        }
+    }
 
     /**
      * This method is called from within the constructor to initialize the form.
@@ -116,13 +286,38 @@ public class PengelolaanKontakFrame extends javax.swing.JFrame {
                 "Title 1", "Title 2", "Title 3", "Title 4"
             }
         ));
+        tblKontak.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mouseClicked(java.awt.event.MouseEvent evt) {
+                tblKontakMouseClicked(evt);
+            }
+        });
+        tblKontak.addKeyListener(new java.awt.event.KeyAdapter() {
+            public void keyTyped(java.awt.event.KeyEvent evt) {
+                tblKontakKeyTyped(evt);
+            }
+        });
         jScrollPane1.setViewportView(tblKontak);
 
         btnTambah.setText("Tambah");
+        btnTambah.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                btnTambahActionPerformed(evt);
+            }
+        });
 
         btnEdit.setText("Edit");
+        btnEdit.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                btnEditActionPerformed(evt);
+            }
+        });
 
         btnHapus.setText("Hapus");
+        btnHapus.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                btnHapusActionPerformed(evt);
+            }
+        });
 
         btnExport.setText("Export");
 
@@ -133,34 +328,35 @@ public class PengelolaanKontakFrame extends javax.swing.JFrame {
         jPanel2Layout.setHorizontalGroup(
             jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(jPanel2Layout.createSequentialGroup()
-                .addGap(56, 56, 56)
-                .addGroup(jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
+                .addGap(82, 82, 82)
+                .addGroup(jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addGroup(jPanel2Layout.createSequentialGroup()
-                        .addComponent(btnExport)
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(btnImport))
-                    .addGroup(jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                        .addComponent(jScrollPane1, javax.swing.GroupLayout.Alignment.TRAILING, javax.swing.GroupLayout.PREFERRED_SIZE, 358, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGroup(jPanel2Layout.createSequentialGroup()
-                            .addGroup(jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                                .addGroup(jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
-                                    .addComponent(jLabel1)
-                                    .addComponent(jLabel2, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                                    .addComponent(jLabel3, javax.swing.GroupLayout.PREFERRED_SIZE, 84, javax.swing.GroupLayout.PREFERRED_SIZE))
-                                .addComponent(jLabel4, javax.swing.GroupLayout.PREFERRED_SIZE, 84, javax.swing.GroupLayout.PREFERRED_SIZE))
-                            .addGap(33, 33, 33)
+                        .addGroup(jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                             .addGroup(jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
-                                .addGroup(jPanel2Layout.createSequentialGroup()
-                                    .addComponent(btnTambah)
-                                    .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                                    .addComponent(btnEdit)
-                                    .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                                    .addComponent(btnHapus))
-                                .addComponent(cmbKategori, 0, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                                .addComponent(txtNomorTelepon)
-                                .addComponent(txtNama)
-                                .addComponent(txtPencarian)))))
-                .addGap(0, 65, Short.MAX_VALUE))
+                                .addComponent(jLabel1)
+                                .addComponent(jLabel2, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                                .addComponent(jLabel3, javax.swing.GroupLayout.PREFERRED_SIZE, 84, javax.swing.GroupLayout.PREFERRED_SIZE))
+                            .addComponent(jLabel4, javax.swing.GroupLayout.PREFERRED_SIZE, 84, javax.swing.GroupLayout.PREFERRED_SIZE))
+                        .addGap(33, 33, 33)
+                        .addGroup(jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addGroup(jPanel2Layout.createSequentialGroup()
+                                .addComponent(btnTambah, javax.swing.GroupLayout.PREFERRED_SIZE, 87, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addGap(0, 0, Short.MAX_VALUE))
+                            .addComponent(txtPencarian)
+                            .addComponent(cmbKategori, 0, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                            .addComponent(txtNomorTelepon)
+                            .addComponent(txtNama)))
+                    .addGroup(jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
+                        .addGroup(jPanel2Layout.createSequentialGroup()
+                            .addComponent(btnEdit, javax.swing.GroupLayout.PREFERRED_SIZE, 99, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                            .addComponent(btnHapus, javax.swing.GroupLayout.PREFERRED_SIZE, 82, javax.swing.GroupLayout.PREFERRED_SIZE))
+                        .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 394, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addGroup(jPanel2Layout.createSequentialGroup()
+                            .addComponent(btnExport)
+                            .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                            .addComponent(btnImport))))
+                .addGap(86, 86, 86))
         );
         jPanel2Layout.setVerticalGroup(
             jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -186,19 +382,42 @@ public class PengelolaanKontakFrame extends javax.swing.JFrame {
                 .addGroup(jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(jLabel4)
                     .addComponent(txtPencarian, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addGap(18, 18, Short.MAX_VALUE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
                 .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 257, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(30, 30, 30)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
                 .addGroup(jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addComponent(btnImport)
                     .addComponent(btnExport))
-                .addGap(69, 69, 69))
+                .addContainerGap(93, Short.MAX_VALUE))
         );
 
         getContentPane().add(jPanel2, java.awt.BorderLayout.CENTER);
 
         pack();
     }// </editor-fold>//GEN-END:initComponents
+
+    private void btnTambahActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnTambahActionPerformed
+        addContact();
+    }//GEN-LAST:event_btnTambahActionPerformed
+
+    private void btnEditActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEditActionPerformed
+        editContact();
+    }//GEN-LAST:event_btnEditActionPerformed
+
+    private void tblKontakMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_tblKontakMouseClicked
+        int selectedRow = tblKontak.getSelectedRow();
+        if (selectedRow != -1) {
+            populateInputFields(selectedRow);
+        }
+    }//GEN-LAST:event_tblKontakMouseClicked
+
+    private void btnHapusActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnHapusActionPerformed
+        deleteContact();
+    }//GEN-LAST:event_btnHapusActionPerformed
+
+    private void tblKontakKeyTyped(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tblKontakKeyTyped
+        searchContact();
+    }//GEN-LAST:event_tblKontakKeyTyped
 
     /**
      * @param args the command line arguments
